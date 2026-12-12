@@ -4,7 +4,7 @@ Esta adaptação adiciona um alvo UWP x64 para o Modo de Desenvolvedor do Xbox S
 
 O app pode abrir diretamente um disco de Xbox extraído em `original/`. Quando já existe uma instalação em `game/`, ela tem prioridade. O instalador continua disponível para arquivos ISO e para uma instalação solicitada pelo usuário. O port usa o carregador de mods do ShadowRecomp com o formato de perfil do SA Mod Manager.
 
-A entrega contém o APPX UWP x64 1.0.10.0 `ShadowRecomp.UWP.x64.appx`, o certificado público da assinatura de teste `ShadowRecomp-UWP.cer`, o patch e o framework UWP x64 da Microsoft. O framework foi distribuído sem alterações em `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. [Redistribuíveis do Visual Studio](https://learn.microsoft.com/visualstudio/releases/vs18/redistribution)
+A entrega contém o APPX UWP x64 1.0.11.0 `ShadowRecomp.UWP.x64.appx`, o certificado público da assinatura de teste `ShadowRecomp-UWP.cer`, o patch e o framework UWP x64 da Microsoft. O framework foi distribuído sem alterações em `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. [Redistribuíveis do Visual Studio](https://learn.microsoft.com/visualstudio/releases/vs18/redistribution)
 
 ## Aplicar o patch
 
@@ -39,7 +39,7 @@ O pacote é escrito em `out\uwp\package\ShadowRecomp.UWP.x64.appx`. Sem um PFX, 
 3. Ao adicionar as dependências, selecione `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. As DLLs do SDL3 e do DXC já estão no APPX principal.
 4. Conecte a unidade preparada antes de abrir o Shadow Recompiled. O app tenta abrir a instalação existente ou a mídia extraída em `shadow05/original`. Se a fonte disponível for uma ISO, siga o assistente.
 
-Para atualizar, feche o jogo e instale o APPX 1.0.10.0 sobre a versão anterior. O pacote usa o mesmo certificado de teste da versão 1.0.9.0. Se o portal rejeitar a atualização, anote o código de erro e faça uma cópia dos arquivos de `LocalState` antes de considerar remover a versão anterior.
+Para atualizar, feche o jogo e instale o APPX 1.0.11.0 sobre a versão anterior. O pacote usa o mesmo certificado de teste da versão 1.0.10.0. Se o portal rejeitar a atualização, anote o código de erro e faça uma cópia dos arquivos de `LocalState` antes de considerar remover a versão anterior.
 
 ## Armazenamento interno ou USB
 
@@ -47,7 +47,7 @@ O app fica instalado no console. A seleção do armazenamento vale para a mídia
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `original/` | ISO do Xbox original ou disco extraído. Coloque `default.xbe` na raiz de `original/` ou em uma subpasta imediata, com os demais arquivos extraídos. |
+| `original/` | ISO do Xbox original ou disco extraído. Coloque `default.xbe` e os demais arquivos juntos, preservando a estrutura do disco. O app procura mídia nas subpastas de `original/`. |
 | `game/` | Dados copiados pelo instalador, se ele tiver sido usado. Com o USB ativo, a cópia instalada fica na unidade. |
 | `save/` | Saves e progresso, incluindo o redirecionamento configurado no perfil de mods. |
 | `mods/` | Mods e perfis do SA Mod Manager. Copie a pasta completa, incluindo `.modloader/profiles/`. |
@@ -58,6 +58,8 @@ O app fica instalado no console. A seleção do armazenamento vale para a mídia
 1. No PC, crie a pasta `shadow05` na raiz de uma unidade USB NTFS acessível a apps UWP. Conceda **Modificar** a `ALL APPLICATION PACKAGES` nessa pasta e nos seus arquivos e subpastas. Se o Xbox perguntar como usar a unidade, selecione **Mídia**. [Preparação de USB no Modo de Desenvolvedor](https://github.com/XboxEmulationHub/devmodewiki/blob/master/docs/xbox-setup/xbox-developer-mode-setup.mdx)
 2. Dentro de `shadow05`, crie `storage-id.txt` com um identificador, por exemplo `shadow-usb`. Use até 64 letras ASCII, números, hífens ou sublinhados. Conecte a unidade ao Xbox.
 3. Coloque a mídia em `shadow05/original/` no USB e abra o app. Para um disco extraído, a versão 1.0.3.0 verifica a presença dos arquivos exigidos e o hash de `default.xbe`, depois lê o jogo nessa pasta. Uma ISO ainda passa pelo assistente e ocupa espaço adicional em `shadow05/game/`.
+
+Na tela de seleção de mídia do assistente, selecione **Browse…** para abrir a lista de arquivos no armazenamento ativo. Escolha a ISO ou o `default.xbe` com o direcional e o botão **A**, depois avance em **Next**. Se a lista estiver vazia, confira se ela indica `shadow05/original` ou `LocalState/original`. Copie a mídia do seu PC para a pasta indicada e abra a lista novamente. Para passar do armazenamento interno ao USB, conecte a unidade preparada antes de reabrir o app.
 
 Para o passo 1, este exemplo usa `X:` como letra da unidade **no PC**. Ajuste a letra antes de executar.
 
@@ -77,7 +79,7 @@ Para abrir o instalador no armazenamento selecionado, crie um arquivo vazio `Loc
 
 ## Diagnosticar falhas na abertura
 
-Abra a versão 1.0.10.0 com a unidade conectada. Se usou `disable-gamepads.txt` no teste anterior, retire esse marcador de `LocalState` para testar com o controle. Se a tela ficar preta ou o jogo voltar para a dashboard, baixe `startup.log` no **File Explorer → LocalAppData → Shadow Recompiled → LocalState** do Xbox Device Portal. O app grava o arquivo no console mesmo quando usa o USB. Cada nova abertura reinicia o arquivo. [Explorador de arquivos do Device Portal](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/device-portal-api-core#app-file-explorer)
+Abra a versão atual com a unidade conectada. Se usou `disable-gamepads.txt` no teste anterior, retire esse marcador de `LocalState` para testar com o controle. Se a tela ficar preta ou o jogo voltar para a dashboard, baixe `startup.log` no **File Explorer → LocalAppData → Shadow Recompiled → LocalState** do Xbox Device Portal. O app grava o arquivo no console mesmo quando usa o USB. Cada nova abertura reinicia o arquivo. [Explorador de arquivos do Device Portal](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/device-portal-api-core#app-file-explorer)
 
 | Última etapa registrada | O que investigar |
 | --- | --- |

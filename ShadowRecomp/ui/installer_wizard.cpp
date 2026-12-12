@@ -43,6 +43,9 @@ enum class WizardPage
 	Installing,
 	InstallSucceeded,
 	InstallFailed,
+#ifdef SHADOW_RECOMP_UWP
+	BrowseSources,
+#endif
 };
 
 static ImFont* g_fntSeurat;
@@ -98,6 +101,11 @@ static WizardPage g_currentPage = WizardPage::SelectLanguage;
 static std::filesystem::path g_installPath;
 static std::string g_sourcePath;
 static std::string g_statusMessage;
+#ifdef SHADOW_RECOMP_UWP
+static std::vector<std::filesystem::path> g_browseSources;
+static std::string g_browseStatus;
+static size_t g_browsePage = 0;
+#endif
 
 static std::unique_ptr<std::thread> g_installerThread;
 static std::atomic<bool> g_installerFinished{ false };
@@ -168,13 +176,21 @@ static void JoinParseThread()
 	g_parseThread.reset();
 }
 
+static std::filesystem::path SourcePathFromUtf8(std::string_view path)
+{
+	return std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(path.data()), path.size()));
+}
+
 static void StartParseSources()
 {
 	g_parseFinished.store(false);
-	g_parseThread = std::make_unique<std::thread>([sourcePath = g_sourcePath]()
+	g_parseThread = std::make_unique<std::thread>([sourcePath = SourcePathFromUtf8(g_sourcePath)]()
 	{
 		std::string parseError;
 		g_parseSucceeded = Installer::ParseSources(sourcePath, g_parsedSources, parseError);
+#ifdef SHADOW_RECOMP_UWP
+		Uwp::LogStartup(g_parseSucceeded ? "Installer: selected media is ready." : "Installer: source rejected. " + parseError);
+#endif
 		g_parseFinished.store(true);
 	});
 }
@@ -376,7 +392,7 @@ static void InstallerThread()
 			g_installerProgressTarget.store(progress.ratio * INSTALL_EXTRACT_RATIO_END);
 		};
 
-	std::filesystem::path sourcePath(std::u8string_view(reinterpret_cast<const char8_t*>(g_sourcePath.c_str())));
+	const auto sourcePath = SourcePathFromUtf8(g_sourcePath);
 	std::string errorMessage;
 #ifdef SHADOW_RECOMP_UWP
     Uwp::LogStartup("Installer: validating and copying game files.");
@@ -603,6 +619,81 @@ static void DrawWizardParagraph(const char* text, float maxWidth, float lineMarg
 		draw);
 }
 
+#ifdef SHADOW_RECOMP_UWP
+static void DrawInstallSourceBrowser(X86Context* ctx, ImVec2 panelMin, ImVec2 panelMax, float scale)
+{
+	constexpr size_t sourcesPerPage = 5;
+	const auto root = g_installPath.parent_path();
+	const auto original = root / "original";
+	const bool internal = root == Uwp::GetLocalStatePath();
+	const char* location = internal ? "Internal storage: LocalState/original" : "USB storage: shadow05/original";
+	const float left = panelMin.x + 65.0f * scale;
+	const float right = panelMax.x - 65.0f * scale;
+	const float width = right - left;
+	DrawWizardParagraph(location, width, 4.0f * scale, ImVec2(left, panelMin.y + 50.0f * scale));
+
+	if (g_browseSources.empty())
+	{
+		DrawWizardParagraph(g_browseStatus.c_str(), width, 4.0f * scale, ImVec2(left, panelMin.y + 104.0f * scale));
+		if (internal)
+			DrawWizardParagraph("Using a USB drive? Connect it with shadow05/storage-id.txt and restart the app.",
+				width, 4.0f * scale, ImVec2(left, panelMin.y + 180.0f * scale));
+	}
+
+	const size_t first = g_browsePage * sourcesPerPage;
+	const size_t end = std::min(first + sourcesPerPage, g_browseSources.size());
+	auto* drawList = ImGui::GetBackgroundDrawList();
+	for (size_t index = first; index < end; ++index)
+	{
+		const auto& path = g_browseSources[index];
+		const auto relative = path.lexically_relative(original).generic_u8string();
+		const std::string label(relative.begin(), relative.end());
+		const float y = panelMin.y + (100.0f + 29.0f * static_cast<float>(index - first)) * scale;
+		const ImVec2 min(left, y);
+		const ImVec2 max(right, y + 25.0f * scale);
+		drawList->AddRectFilled(min, max, IM_COL32(0, 0, 40, 230));
+		drawList->PushClipRect(min, max, true);
+		const bool selected = DrawTextButton(ctx, min, max, label.c_str(), smallFontSize, true, "decide", index == first);
+		drawList->PopClipRect();
+		if (selected)
+		{
+			const auto text = path.u8string();
+			g_sourcePath.assign(text.begin(), text.end());
+			g_statusMessage.clear();
+			g_currentPage = WizardPage::SelectGame;
+			Uwp::LogStartup("Installer: Browse selected " + label + ".");
+			return;
+		}
+	}
+
+	const float footerY = panelMax.y - 73.0f * scale;
+	const float buttonWidth = 36.0f * scale;
+	const float buttonHeight = 25.0f * scale;
+	if (g_browseSources.size() > sourcesPerPage)
+	{
+		const size_t pageCount = (g_browseSources.size() + sourcesPerPage - 1) / sourcesPerPage;
+		const auto page = std::to_string(g_browsePage + 1) + " / " + std::to_string(pageCount);
+		DrawWizardParagraph(page.c_str(), width, 0.0f, ImVec2(left + 48.0f * scale, footerY));
+		if (DrawTextButton(ctx, ImVec2(left, footerY), ImVec2(left + buttonWidth, footerY + buttonHeight),
+			"<", smallFontSize, g_browsePage > 0, "decide"))
+		{
+			--g_browsePage;
+			g_cursorPickDefault = true;
+		}
+		if (DrawTextButton(ctx, ImVec2(left + 110.0f * scale, footerY), ImVec2(left + 146.0f * scale, footerY + buttonHeight),
+			">", smallFontSize, g_browsePage + 1 < pageCount, "decide"))
+		{
+			++g_browsePage;
+			g_cursorPickDefault = true;
+		}
+	}
+
+	if (DrawTextButton(ctx, ImVec2(right - 100.0f * scale, footerY), ImVec2(right, footerY + buttonHeight),
+		Localise("Installer_Button_Back").c_str(), smallFontSize, true, "cancel", g_browseSources.empty()))
+		g_currentPage = WizardPage::SelectGame;
+}
+#endif
+
 
 static void ResetCursorRects()
 {
@@ -640,6 +731,12 @@ static void CheckCancelAction(X86Context* ctx)
 			g_currentPage = WizardPage::Introduction;
 		}
 		break;
+#ifdef SHADOW_RECOMP_UWP
+	case WizardPage::BrowseSources:
+		Game_PlaySound(ctx, "cancel");
+		g_currentPage = WizardPage::SelectGame;
+		break;
+#endif
 	default:
 		break;
 	}
@@ -687,6 +784,9 @@ void InstallerWizard::Shutdown()
 	g_currentPage = WizardPage::SelectLanguage;
 	g_sourcePath.clear();
 	g_statusMessage.clear();
+#ifdef SHADOW_RECOMP_UWP
+	g_browseSources.clear();
+#endif
 	g_sourceDropTime = -1.0;
 	g_installerFinished.store(false);
 	g_installerFailed.store(false);
@@ -792,6 +892,14 @@ void InstallerWizard::Draw(X86Context* ctx)
 	}
 
 
+#ifdef SHADOW_RECOMP_UWP
+	if (g_currentPage == WizardPage::BrowseSources)
+	{
+		DrawInstallSourceBrowser(ctx, panelMin, panelMax, scale);
+		FinishCursorFrame(ctx);
+		return;
+	}
+#endif
 	std::string wizardText = GetWizardText(g_currentPage);
 	char descriptionText[512];
 	strncpy(descriptionText, wizardText.c_str(), sizeof(descriptionText) - 1);
@@ -860,7 +968,12 @@ void InstallerWizard::Draw(X86Context* ctx)
 		float pathClipWidth = (inputMax.x - (8.0f * scale)) - (inputMin.x + (8.0f * scale));
 
 		const bool isNoFileSelected = g_sourcePath.empty();
-		const std::string displayPathStorage = isNoFileSelected ? Localise("Installer_Page_NoFileSelected") : std::string(g_sourcePath);
+		const std::string displayPathStorage = isNoFileSelected
+#ifdef SHADOW_RECOMP_UWP
+			? "Choose Browse to find game files" : g_sourcePath;
+#else
+			? Localise("Installer_Page_NoFileSelected") : g_sourcePath;
+#endif
 		const char* displayPath = displayPathStorage.c_str();
 
 		// expand the field if the text is too big (different languages moment)
@@ -1343,10 +1456,16 @@ bool InstallerWizard::Run(std::filesystem::path installPath)
 	g_joypadAxis = {};
 
 #ifdef SHADOW_RECOMP_UWP
-    Uwp::LogStartup("Installer: finding original media.");
-    g_sourcePath = Uwp::NextInstallSource({}, g_statusMessage);
-    Uwp::LogStartup(g_sourcePath.empty() ? g_statusMessage : "Installer: original media detected.");
-    Uwp::LogStartup("Installer: initializing input.");
+	Uwp::LogStartup("Installer: finding original media.");
+	const auto initialSources = Uwp::GetInstallSources(false, g_statusMessage);
+	g_sourcePath.clear();
+	if (!initialSources.empty())
+	{
+		const auto text = initialSources.front().u8string();
+		g_sourcePath.assign(text.begin(), text.end());
+	}
+	Uwp::LogStartup(g_sourcePath.empty() ? g_statusMessage : "Installer: original media detected.");
+	Uwp::LogStartup("Installer: initializing input.");
 #endif
 	input::Init();
 
@@ -1378,8 +1497,10 @@ bool InstallerWizard::Run(std::filesystem::path installPath)
 			g_browseClicked = false;
 
 #ifdef SHADOW_RECOMP_UWP
-            g_sourcePath = Uwp::NextInstallSource(g_sourcePath, g_statusMessage);
-            g_cursorPickDefault = true;
+			g_browseSources = Uwp::GetInstallSources(false, g_browseStatus);
+			g_browsePage = 0;
+			g_currentPage = WizardPage::BrowseSources;
+			Uwp::LogStartup("Installer: Browse found " + std::to_string(g_browseSources.size()) + " source(s).");
 #else
 			nfdu8filteritem_t filters[] = { {"Xbox ISO or default.xbe", "iso,xbe"} };
 			nfdu8char_t* outPath = nullptr;

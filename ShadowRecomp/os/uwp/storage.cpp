@@ -7,9 +7,9 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <filesystem>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <vector>
 
@@ -17,12 +17,16 @@
 
 namespace fs = std::filesystem;
 
-static std::string ReadStorageSetting(const fs::path& path)
+static std::string ReadStorageSetting(const fs::path& path, DWORD* openError = nullptr)
 {
     const HANDLE file = CreateFileFromAppW(path.c_str(), GENERIC_READ, FILE_SHARE_READ,
         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE)
+    {
+        if (openError)
+            *openError = GetLastError();
         return {};
+    }
 
     std::array<char, 128> bytes{};
     DWORD count = 0;
@@ -146,9 +150,14 @@ fs::path Uwp::ResolveDataPath(const fs::path& localState)
 
         const auto candidate = fs::path(volume) / "shadow05";
         LogStartup(std::string("Storage: checking ") + static_cast<char>(volume[0]) + ":\\shadow05.");
-        const auto candidateId = ReadStorageSetting(candidate / "storage-id.txt");
+        DWORD markerError = ERROR_SUCCESS;
+        const auto candidateId = ReadStorageSetting(candidate / "storage-id.txt", &markerError);
         if (IsStorageId(candidateId))
             candidates.push_back({ candidate, candidateId });
+        else if (markerError == ERROR_SUCCESS)
+            LogStartup("Storage: invalid or unreadable ID in " + candidate.string() + "\\storage-id.txt.");
+        else if (markerError != ERROR_FILE_NOT_FOUND && markerError != ERROR_PATH_NOT_FOUND)
+            LogStartup("Storage: could not open " + candidate.string() + "\\storage-id.txt (" + std::to_string(markerError) + ").");
     }
 
     if (candidates.empty())
@@ -191,55 +200,68 @@ std::vector<fs::path> Uwp::GetInstallSources(bool extractedOnly, std::string& st
 {
     const auto original = GetUserPath() / "original";
     std::vector<fs::path> sources;
-    std::error_code ec;
-    for (fs::directory_iterator it(original, ec), end; !ec && it != end; it.increment(ec))
+    std::vector<fs::path> directories{ original };
+    bool incompleteScan = false;
+    while (!directories.empty())
     {
-        auto path = it->path();
-        std::error_code entryError;
-        if (it->is_directory(entryError))
-            path /= "default.xbe";
-
-        if (!fs::is_regular_file(path, entryError))
+        auto directory = std::move(directories.back());
+        directories.pop_back();
+        const auto pattern = directory / L"*";
+        WIN32_FIND_DATAW entry{};
+        const HANDLE search = FindFirstFileExFromAppW(pattern.c_str(), FindExInfoBasic, &entry,
+            FindExSearchNameMatch, nullptr, 0);
+        if (search == INVALID_HANDLE_VALUE)
+        {
+            const auto error = GetLastError();
+            if (error != ERROR_FILE_NOT_FOUND)
+            {
+                incompleteScan = true;
+                LogStartup("Media: could not list a folder under original (" + std::to_string(error) + ").");
+            }
             continue;
+        }
 
-        const auto filenameText = path.filename().u8string();
-        std::string filename(filenameText.begin(), filenameText.end());
-        std::transform(filename.begin(), filename.end(), filename.begin(),
-            [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        const std::unique_ptr<void, decltype(&FindClose)> searchHandle(search, FindClose);
+        do
+        {
+            const std::wstring_view name(entry.cFileName);
+            if (name == L"." || name == L".." || (entry.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
+                continue;
 
-        if (filename == "default.xbe" || (!extractedOnly && filename.ends_with(".iso")))
-            sources.emplace_back(std::move(path));
-    }
+            if (entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                directories.push_back(directory / name);
+            else
+            {
+                // Only these ASCII suffixes and filenames are accepted as sources.
+                std::wstring filename(name);
+                std::ranges::transform(filename, filename.begin(), [](wchar_t c) {
+                    return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+                });
+                if (filename == L"default.xbe" || (!extractedOnly && filename.ends_with(L".iso")))
+                    sources.push_back(directory / name);
+            }
+        } while (FindNextFileW(search, &entry));
 
-    if (ec)
-    {
-        status = "Could not read the original folder on the selected storage.";
-        return {};
+        const auto error = GetLastError();
+        if (error != ERROR_NO_MORE_FILES)
+        {
+            incompleteScan = true;
+            LogStartup("Media: the scan of a folder under original was interrupted (" + std::to_string(error) + ").");
+        }
     }
 
     if (sources.empty())
     {
-        status = extractedOnly ? "No extracted disc found. Setup is available for ISO sources."
-            : "Copy the Xbox ISO or extracted disc to the original folder on the selected storage.";
+        if (incompleteScan)
+            status = "Could not scan the original folder. Check the drive and folder permissions.";
+        else if (extractedOnly)
+            status = "No extracted disc found. Setup is available for ISO sources.";
+        else
+            status = "Copy a compatible Xbox ISO or the complete extracted disc from your PC.";
         return {};
     }
 
     status.clear();
     std::sort(sources.begin(), sources.end());
     return sources;
-}
-
-std::string Uwp::NextInstallSource(std::string_view current, std::string& status)
-{
-    const auto sources = GetInstallSources(false, status);
-    if (sources.empty())
-        return {};
-
-    const auto currentPath = current.empty() ? fs::path{}
-        : fs::path(std::u8string_view(reinterpret_cast<const char8_t*>(current.data()), current.size()));
-    const auto selected = std::find(sources.begin(), sources.end(), currentPath);
-    const auto& next = selected == sources.end() || std::next(selected) == sources.end()
-        ? sources.front() : *std::next(selected);
-    const auto text = next.u8string();
-    return { text.begin(), text.end() };
 }

@@ -18,7 +18,6 @@ namespace Uwp
     void UpdateGamepads();
     void LogStartup(std::string_view message) noexcept;
     bool ConsumeQuickBoot();
-    std::string NextInstallSource(std::string_view current, std::string& status);
     void UpdateRenderSize(SDL_Window* window);
     void GetRenderSize(uint32_t& width, uint32_t& height);
 }

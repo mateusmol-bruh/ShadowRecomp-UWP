@@ -39,8 +39,8 @@ The main APPX already includes SDL3 and DirectX Shader Compiler.
 
 1. Close **Shadow Recompiled** if it is running and disconnect any USB drive prepared for it. Launch the app once from **Dev Home** to create `LocalState/original/`, `LocalState/save/`, and `LocalState/mods/`. If the setup wizard opens before you have transferred the game files, close the app and continue.
 2. On your PC, open **File Explorer → LocalAppData → Shadow Recompiled → LocalState → original** in Xbox Device Portal.
-3. Upload a compatible original Xbox `.iso` from your own disc, or transfer your complete extracted disc. Keep `default.xbe` alongside the rest of the disc files and preserve their folder structure. Place them directly in `original/` or together in one immediate subfolder.
-4. Launch **Shadow Recompiled** again. It opens a verified extracted disc directly. For an ISO, select it in the setup wizard and follow the prompts. Keep enough space for both the ISO and the extracted files in `LocalState/game/`.
+3. Upload a compatible original Xbox `.iso` from your own disc, or transfer your complete extracted disc. Keep `default.xbe` alongside the rest of the disc files and preserve their folder structure inside `original/`.
+4. Launch **Shadow Recompiled** again. It opens a verified extracted disc directly. For an ISO, use **Browse…** on the setup wizard's source screen, choose the ISO, then select **Next**. Keep enough space for both the ISO and the extracted files in `LocalState/game/`.
 
 ```text
 LocalState/
@@ -60,7 +60,7 @@ When no valid USB marker is found, the app records `local` in `LocalState/storag
 
 1. On your PC, create a **`shadow05`** folder at the root of the NTFS drive. In the folder's security properties, grant **Modify** permission to **All Application Packages** for the folder, its subfolders, and files.
 2. Create `shadow05/storage-id.txt` with a single line such as `shadow-usb`. Use up to 64 ASCII letters, numbers, hyphens, or underscores.
-3. Create `shadow05/original/` and copy the entire extracted disc into it. Place `default.xbe` and the other disc files directly inside `original/` or together in one immediate subfolder.
+3. Create `shadow05/original/` and copy the entire extracted disc or a compatible original Xbox `.iso` into it from your PC. Keep `default.xbe` together with the other disc files and preserve their folder structure.
 4. Connect the drive to the Xbox. If the console asks how to use the drive, choose **Media**. Launch **Shadow Recompiled** from Dev Home. The app selects a single prepared drive on startup and creates or updates `LocalState/storage.txt` with its ID, such as `usb:shadow-usb`.
 
 ```text
@@ -84,7 +84,7 @@ icacls 'X:\shadow05' /grant '*S-1-15-2-1:(OI)(CI)M' /T
 Set-Content -Encoding ascii -LiteralPath 'X:\shadow05\storage-id.txt' -Value 'shadow-usb'
 ```
 
-If you're using an **ISO**, copy it to `shadow05/original/` and follow the setup wizard when you launch the app. The wizard extracts the game to `shadow05/game/` and requires additional space. The app can launch directly from an extracted disc after verifying it.
+The app can launch directly from an extracted disc after verifying it. If the setup wizard opens, select **Browse…** on the source screen. Use the D-pad and **A** to select a source, then choose **Next**. The list scans `shadow05/original/` and its subfolders. An ISO is extracted to `shadow05/game/` and requires additional space on the drive.
 
 ## Saves, mods, and switching storage
 
@@ -106,8 +106,8 @@ To migrate, close the app and copy any existing `original/`, `game/`, `save/`, a
 
 To update, close the game and install the new APPX over the existing version through the Xbox Device Portal. Keep using the same external drive and `shadow05` folder. The update uses the same package identity and signing certificate as the previous test build.
 
-- **The setup wizard opens.** Check that `default.xbe` and the rest of the extracted disc files are in `LocalState/original/` for internal storage or `shadow05/original/` for USB storage. The log shows `Media: verified extracted disc. Launching in place.` when the disc is ready to launch directly.
-- **The app doesn't select the external drive.** Check the folder permissions, the contents of `shadow05/storage-id.txt`, and the `Storage` entries in `startup.log`.
+- **Browse shows no files.** Check the storage location shown at the top of the list. Copy a compatible `.iso` or the complete extracted disc into that location from your PC, then open **Browse…** again. The `shadow05` folder and its marker identify the drive. Game files must also be present under `original/`.
+- **Browse shows internal storage when a USB drive is connected.** Verify the exact filename `shadow05/storage-id.txt` at the USB root, its contents, and that the drive is formatted as NTFS with the permissions above. Connect it before launching the app. The `Storage` and `Media` entries in `startup.log` show the selected storage and scan results.
 - **Black screen or return to the Xbox dashboard.** Download `startup.log` from **File Explorer → LocalAppData → Shadow Recompiled → LocalState** before launching the game again. When reporting an issue, include the app version, your Xbox model, what you were doing when it happened, and the log. Remove personal information before sharing it.
 
 ## Build from source
