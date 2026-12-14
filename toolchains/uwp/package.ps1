@@ -5,12 +5,27 @@ param(
     [Parameter(Mandatory)][string]$OutputDirectory,
     [string]$CertificatePath,
     [System.Security.SecureString]$CertificatePassword,
-    [version]$PackageVersion = "1.0.11.0",
+    [version]$PackageVersion = "1.0.12.0",
     [string]$SdkVersion = "10.0.26100.0"
 )
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+$dumpbin = Get-Command dumpbin.exe -ErrorAction SilentlyContinue
+if (!$dumpbin) {
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+    $path = & $vswhere -latest -products '*' -find 'VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1
+    if (!$path) { throw 'Run packaging in an x64 Visual Studio developer shell with dumpbin.exe.' }
+    $dumpbin = Get-Command $path
+}
+foreach ($binary in 'ShadowRecomp.exe', 'SDL3.dll') {
+    $imports = & $dumpbin.Source /dependents (Join-Path $BinaryDirectory $binary)
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read imports for $binary." }
+    $desktop = $imports | Where-Object { $_ -match '^\s*(MSVCP|VCRUNTIME|CONCRT)140(?!.*_APP\.)\w*\.dll\s*$' }
+    if ($desktop) {
+        throw "$binary imports desktop runtime libraries ($($desktop -join ', ')). Reconfigure the UWP build with the current Visual Studio toolset."
+    }
+}
 $sdkBin = Join-Path ${env:ProgramFiles(x86)} "Windows Kits/10/bin/$SdkVersion/x64"
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $stage = Join-Path $OutputDirectory ("layout-" + [Guid]::NewGuid())
