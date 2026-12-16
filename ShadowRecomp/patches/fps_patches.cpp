@@ -6,6 +6,10 @@
 #include <patches/patch_utils.h>
 #include <gpu/frame_pacing/frame_pacer.h>
 #include <patches/guest_variable.h>
+#ifdef SHADOW_RECOMP_UWP
+#include "event_timing.h"
+static EventTiming g_eventTiming;
+#endif
 
 static const GuestVariable<float> g_deltaTime{ 0x541FA8 };
 static const GuestVariable<float> g_unroundedDeltaTime{ 0x541FAC }; // delta time pre-round (sub_56FC0)
@@ -241,6 +245,9 @@ X86_OVERRIDE_FUNC(sub_56FC0)
 	// Handle the flags.
 	if (g_frameClockReset)
 	{
+#ifdef SHADOW_RECOMP_UWP
+		g_eventTiming = {};
+#endif
 		g_frameClockReset = 0;
 		lastTime = Clock::now();
 	}
@@ -3242,6 +3249,9 @@ static float g_eventBattleFadeHoldTime = 0.0f;
 // Hooked after the divisor is set (override for unlocked)
 void EventCreatedMidAsmHook(X86Context& __restrict ctx, uint8_t* base)
 {
+#ifdef SHADOW_RECOMP_UWP
+	g_eventTiming = {};
+#endif
 	g_isEventCameraCutting = false;
 	g_eventStreamWaitCarry = 0.0f;
 	g_eventBattleFadeHoldTime = 0.0f;
@@ -3270,7 +3280,13 @@ void EventClockStepMidAsmHook(X86Context& __restrict ctx, uint8_t* base)
 {
 	if (IsCutsceneFramerateUnlocked())
 	{
+#ifdef SHADOW_RECOMP_UWP
+		const float elapsed = g_unroundedDeltaTime;
+		const float step = g_eventTiming.Advance(ctx.esi.u32, elapsed, g_pauseFrameCounters != 0);
+		X86_STORE_F32(ctx.esp.u32 + 0xC, step);
+#else
 		X86_STORE_F32(ctx.esp.u32 + 0xC, GetEventDeltaTime());
+#endif
 	}
 }
 
@@ -3481,12 +3497,20 @@ void EventStreamWaitMidAsmHook(X86Context& __restrict ctx, uint8_t* base)
 	}
 
 	g_eventStreamWaitCarry += GetEventDeltaTime() * X86_LOAD_F32(g_eventFramesPerSecond);
+#ifdef SHADOW_RECOMP_UWP
+	// The guest increments ECX immediately after this hook. Account for all
+	// elapsed ticks, even when a slow frame spans several stream checks.
+	const auto ticks = static_cast<uint32_t>(g_eventStreamWaitCarry);
+	g_eventStreamWaitCarry -= static_cast<float>(ticks);
+	ctx.ecx.u32 += ticks - 1u;
+#else
 	if (g_eventStreamWaitCarry < 1.0f)
 	{
 		ctx.ecx.u32 -= 1;
 		return;
 	}
 	g_eventStreamWaitCarry = std::min(g_eventStreamWaitCarry - 1.0f, 1.0f);
+#endif
 }
 
 // TPjsEventActionFade::Exec

@@ -4,7 +4,7 @@ Esta adaptação adiciona um alvo UWP x64 para o Modo de Desenvolvedor do Xbox S
 
 O app pode abrir diretamente um disco de Xbox extraído em `original/`. Quando já existe uma instalação em `game/`, ela tem prioridade. O instalador continua disponível para arquivos ISO e para uma instalação solicitada pelo usuário. O port usa o carregador de mods do ShadowRecomp com o formato de perfil do SA Mod Manager.
 
-A entrega contém o APPX UWP x64 1.0.12.0 `ShadowRecomp.UWP.x64.appx`, o certificado público da assinatura de teste `ShadowRecomp-UWP.cer`, o patch e o framework UWP x64 da Microsoft. O framework foi distribuído sem alterações em `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. [Redistribuíveis do Visual Studio](https://learn.microsoft.com/visualstudio/releases/vs18/redistribution)
+A entrega contém o APPX UWP x64 1.0.13.0 `ShadowRecomp.UWP.x64.appx`, o certificado público da assinatura de teste `ShadowRecomp-UWP.cer`, o patch e o framework UWP x64 da Microsoft. O framework foi distribuído sem alterações em `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. [Redistribuíveis do Visual Studio](https://learn.microsoft.com/visualstudio/releases/vs18/redistribution)
 
 ## Aplicar o patch
 
@@ -39,7 +39,7 @@ O pacote é escrito em `out\uwp\package\ShadowRecomp.UWP.x64.appx`. Sem um PFX, 
 3. Ao adicionar as dependências, selecione `Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx`. As DLLs do SDL3 e do DXC já estão no APPX principal.
 4. Conecte a unidade preparada antes de abrir o Shadow Recompiled. O app tenta abrir a instalação existente ou a mídia extraída em `shadow05/original`. Se a fonte disponível for uma ISO, siga o assistente.
 
-Para atualizar, feche o jogo e instale o APPX 1.0.12.0 sobre a versão anterior. O pacote usa o mesmo certificado de teste da versão 1.0.11.0. Se o portal rejeitar a atualização, anote o código de erro e faça uma cópia dos arquivos de `LocalState` antes de considerar remover a versão anterior.
+Para atualizar, feche o jogo e instale o APPX 1.0.13.0 sobre a versão anterior. O pacote usa o mesmo certificado de teste da versão 1.0.12.0. Se o portal rejeitar a atualização, anote o código de erro e faça uma cópia dos arquivos de `LocalState` antes de considerar remover a versão anterior.
 
 ## Armazenamento interno ou USB
 
